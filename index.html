@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Disney Magic - Ultimate Perfect Edition</title>
+    <link href="https://fonts.googleapis.com/css2?family=Pacifico&display=swap" rel="stylesheet">
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #000; font-family: 'Pacifico', cursive; color: white; }
+        canvas { display: block; position: absolute; top: 0; left: 0; z-index: 1; }
+        
+        #ui-layer { position: absolute; top: 20px; left: 20px; z-index: 100; pointer-events: none; }
+        .btn { pointer-events: auto; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255,255,255,0.5); color: white; padding: 10px 20px; cursor: pointer; border-radius: 30px; backdrop-filter: blur(5px); transition: 0.3s; font-family: sans-serif; }
+        .btn:hover { background: rgba(255, 255, 255, 0.3); }
+
+        /* Lớp phủ chứa chữ và ảnh */
+        #html-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 10; pointer-events: none; display: flex; justify-content: center; align-items: center; }
+        
+        #disney-text { font-size: 80px; text-shadow: 0 0 20px #87CEEB; opacity: 0; position: absolute; text-align: center; }
+        #final-paragraph { font-family: sans-serif; font-size: 22px; line-height: 1.6; text-align: center; width: 80%; position: absolute; opacity: 0; transform: translateY(50px); }
+        
+        /* Chứa ảnh khi sao quay */
+        .orbit-img { position: absolute; width: 150px; height: 200px; object-fit: cover; border-radius: 10px; border: 2px solid white; box-shadow: 0 0 15px rgba(255,255,255,0.5); opacity: 0; transform: scale(0); transition: all 1s ease-out; }
+
+        #editor-panel { display: none; position: absolute; top: 70px; left: 20px; background: rgba(0, 0, 0, 0.8); border: 1px solid #555; padding: 20px; border-radius: 15px; font-family: sans-serif; z-index: 200; width: 300px; max-height: 80vh; overflow-y: auto; }
+        #editor-panel h3 { margin-top: 0; border-bottom: 1px solid #555; padding-bottom: 10px; }
+        .form-group { margin-bottom: 10px; }
+        .form-group label { display: block; font-size: 13px; color: #aaa; margin-bottom: 5px;}
+        .form-group input, .form-group textarea { width: 100%; padding: 8px; box-sizing: border-box; background: #222; border: 1px solid #444; color: white; border-radius: 5px; }
+        #share-link-box { width: 100%; padding: 8px; margin-top: 10px; background: #333; color: #00ff41; border: none; border-radius: 5px; display: none; word-break: break-all;}
+    </style>
+</head>
+<body>
+
+<div id="ui-layer"><button class="btn" id="music-btn">Phát Nhạc 🎵</button></div>
+
+<div id="editor-panel">
+    <h3>🛠️ Bảng Chỉnh Sửa</h3>
+    <div class="form-group"><label>Chữ Lâu đài:</label><input type="text" id="ed-disneyText"></div>
+    <div class="form-group"><label>Dòng chữ hạt 1:</label><input type="text" id="ed-starText1"></div>
+    <div class="form-group"><label>Dòng chữ hạt 2:</label><input type="text" id="ed-starText2"></div>
+    <div class="form-group"><label>Đoạn văn cuối:</label><textarea id="ed-finalParagraph" rows="3"></textarea></div>
+    <div class="form-group"><label>Link Ảnh 1:</label><input type="text" id="ed-img1"></div>
+    <div class="form-group"><label>Link Ảnh 2:</label><input type="text" id="ed-img2"></div>
+    <button class="btn" style="width: 100%; background: #4CAF50;" onclick="generateLink()">Tạo Link Mới & Lưu</button>
+    <textarea id="share-link-box" rows="3" readonly></textarea>
+</div>
+
+<div id="html-layer">
+    <div id="disney-text"></div>
+    <img id="orbit-img-1" class="orbit-img" src="">
+    <img id="orbit-img-2" class="orbit-img" src="">
+    <div id="final-paragraph"></div>
+</div>
+
+<audio id="bg-music" loop>
+    <source src="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3" type="audio/mpeg">
+</audio>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+
+<script>
+const DEFAULT_CONFIG = {
+    disneyText: "Disney Magic",
+    starText1: "Điều Kỳ Diệu",
+    starText2: "Dành Cho Bạn",
+    finalParagraph: "Mọi giấc mơ đều có thể trở thành hiện thực nếu chúng ta đủ can đảm để theo đuổi chúng. Đây là thông điệp được tạo ra từ những điểm sáng nhỏ bé nhất.",
+    img1: "https://picsum.photos/200/300?random=1",
+    img2: "https://picsum.photos/200/300?random=2"
+};
+
+let CONFIG = { ...DEFAULT_CONFIG };
+const urlParams = new URLSearchParams(window.location.search);
+for (let key in DEFAULT_CONFIG) if (urlParams.has(key)) CONFIG[key] = urlParams.get(key);
+
+if (urlParams.get('edit') === 'true') {
+    document.getElementById('editor-panel').style.display = 'block';
+    for (let key in DEFAULT_CONFIG) document.getElementById('ed-' + key).value = CONFIG[key];
+}
+
+function generateLink() {
+    let newParams = new URLSearchParams();
+    for (let key in DEFAULT_CONFIG) {
+        let el = document.getElementById('ed-' + key);
+        if (el && el.value !== DEFAULT_CONFIG[key]) newParams.set(key, el.value);
+    }
+    let newUrl = window.location.origin + window.location.pathname + '?' + newParams.toString();
+    document.getElementById('share-link-box').style.display = 'block';
+    document.getElementById('share-link-box').value = newUrl;
+    newParams.set('edit', 'true');
+    window.location.href = window.location.origin + window.location.pathname + '?' + newParams.toString();
+}
+
+// Gán dữ liệu HTML
+document.getElementById('disney-text').innerText = CONFIG.disneyText;
+document.getElementById('final-paragraph').innerText = CONFIG.finalParagraph;
+document.getElementById('orbit-img-1').src = CONFIG.img1;
+document.getElementById('orbit-img-2').src = CONFIG.img2;
+
+/** THREE.JS ENGINE CỐT LÕI */
+let scene, camera, renderer, particles, fireworksParticles, geometry;
+let state = "CASTLE"; 
+let textPoints = [];
+const PARTICLE_COUNT = 15000;
+
+function init() {
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 2000);
+    camera.position.z = 400;
+
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    createSky();
+    createParticles();
+    createFireworks();
+    
+    // Tạo tọa độ cho 2 dòng chữ từ Canvas 2D ẩn
+    generateTextCoordinates();
+
+    runTimeline();
+    animate();
+}
+
+function createSky() {
+    const geo = new THREE.SphereGeometry(900, 32, 32);
+    const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { topColor: { value: new THREE.Color("#020111") }, bottomColor: { value: new THREE.Color("#191970") } }, vertexShader: `varying vec3 vWorldPosition; void main() { vec4 worldPosition = modelMatrix * vec4( position, 1.0 ); vWorldPosition = worldPosition.xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }`, fragmentShader: `uniform vec3 topColor; uniform vec3 bottomColor; varying vec3 vWorldPosition; void main() { float h = normalize( vWorldPosition + vec3(0, 200, 0) ).y; gl_FragColor = vec4( mix( bottomColor, topColor, max( h, 0.0 ) ), 1.0 ); }` });
+    scene.add(new THREE.Mesh(geo, mat));
+}
+
+function createParticles() {
+    geometry = new THREE.BufferGeometry();
+    const pos = new Float32Array(PARTICLE_COUNT * 3);
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+        pos[i*3] = (Math.random() - 0.5) * 2000; pos[i*3+1] = (Math.random() - 0.5) * 2000; pos[i*3+2] = (Math.random() - 0.5) * 2000;
+    }
+    geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    particles = new THREE.Points(geometry, new THREE.PointsMaterial({ color: 0xffffff, size: 2.5, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending }));
+    scene.add(particles);
+}
+
+function createFireworks() {
+    const fwGeo = new THREE.BufferGeometry();
+    const fwPos = new Float32Array(2000 * 3);
+    fwGeo.setAttribute('position', new THREE.BufferAttribute(fwPos, 3));
+    fireworksParticles = new THREE.Points(fwGeo, new THREE.PointsMaterial({ color: 0xffaa00, size: 3, transparent: true, opacity: 0, blending: THREE.AdditiveBlending }));
+    scene.add(fireworksParticles);
+}
+
+// Đọc pixel để tạo chữ
+function generateTextCoordinates() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1000; canvas.height = 400;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#000'; ctx.fillRect(0,0,1000,400);
+    ctx.font = '70px Pacifico'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+    ctx.fillText(CONFIG.starText1, 500, 150);
+    ctx.fillText(CONFIG.starText2, 500, 280);
+    const data = ctx.getImageData(0,0,1000,400).data;
+    for(let y=0; y<400; y+=4) {
+        for(let x=0; x<1000; x+=4) {
+            if(data[(y*1000+x)*4] > 128) textPoints.push({x: x - 500, y: -(y - 200), z: 0});
+        }
+    }
+}
+
+/** TIMELINE KỊCH BẢN CHÍNH */
+function runTimeline() {
+    // 1. Tụ thành lâu đài
+    morphTo("CASTLE", 3);
+    
+    // 2. Pháo hoa & Dòng chữ Disney (Giây 4)
+    setTimeout(() => {
+        shootFireworks();
+        gsap.to('#disney-text', { opacity: 1, duration: 2 });
+    }, 4000);
+
+    // 3. Biến mất, Matrix Rơi (Giây 9)
+    setTimeout(() => {
+        gsap.to('#disney-text', { opacity: 0, duration: 1 });
+        state = "MATRIX";
+        particles.material.color.setHex(0x00ff41); // Xanh matrix
+    }, 9000);
+
+    // 4. Ngôi sao 3D & Ảnh xuất hiện (Giây 14)
+    setTimeout(() => {
+        state = "STAR";
+        particles.material.color.setHex(0xffcc00); // Vàng sao
+        morphTo("STAR", 2);
+        orbitImages(); // Gọi hàm xử lý ảnh to/nhỏ khi quay
+    }, 14000);
+
+    // 5. Tụ lại thành 2 dòng chữ (Giây 22)
+    setTimeout(() => {
+        state = "TEXTS";
+        particles.material.color.setHex(0xffffff); // Trắng
+        gsap.to('.orbit-img', { scale: 0, opacity: 0, duration: 1 }); // Giấu ảnh
+        morphTo("TEXTS", 3);
+    }, 22000);
+
+    // 6. Hiệu ứng nổ hạt tung tóe (Giây 28)
+    setTimeout(() => {
+        state = "EXPLOSION";
+        explodeParticles();
+    }, 28000);
+
+    // 7. Hiện đoạn văn trôi nổi (Giây 30)
+    setTimeout(() => {
+        gsap.to('#final-paragraph', { opacity: 1, y: 0, duration: 3, ease: "power2.out" });
+    }, 30000);
+}
+
+function morphTo(shape, duration) {
+    const pos = geometry.attributes.position.array;
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+        let tx, ty, tz;
+        if (shape === "CASTLE") {
+            const h = Math.random() * 180;
+            tx = (Math.random() - 0.5) * (h * 0.7); ty = h - 90; tz = (Math.random() - 0.5) * (h * 0.7);
+        } else if (shape === "STAR") {
+            const angle = Math.random() * Math.PI * 2; const r = i % 2 === 0 ? 140 : 60;
+            tx = Math.cos(angle) * r; ty = Math.sin(angle) * r; tz = (Math.random() - 0.5) * 30;
+        } else if (shape === "TEXTS") {
+            const pt = textPoints[i % textPoints.length];
+            tx = pt.x; ty = pt.y; tz = (Math.random() - 0.5) * 10;
+        }
+        gsap.to(pos, { duration: duration, [i*3]: tx, [i*3+1]: ty, [i*3+2]: tz, ease: "expo.inOut", onUpdate: () => geometry.attributes.position.needsUpdate = true });
+    }
+}
+
+// Bắn pháo hoa từ đằng sau
+function shootFireworks() {
+    fireworksParticles.material.opacity = 1;
+    const fwPos = fireworksParticles.geometry.attributes.position.array;
+    for(let i=0; i<2000; i++) {
+        fwPos[i*3] = 0; fwPos[i*3+1] = -200; fwPos[i*3+2] = -100; // Xuất phát từ dưới
+        gsap.to(fwPos, {
+            duration: 1.5,
+            [i*3]: (Math.random() - 0.5) * 400,
+            [i*3+1]: Math.random() * 300,
+            [i*3+2]: (Math.random() - 0.5) * 200 - 100,
+            ease: "circ.out",
+            onUpdate: () => fireworksParticles.geometry.attributes.position.needsUpdate = true
+        });
+    }
+    setTimeout(() => gsap.to(fireworksParticles.material, { opacity: 0, duration: 2 }), 2000);
+}
+
+// Hiệu ứng ảnh xoay và to/nhỏ
+function orbitImages() {
+    // Ảnh 1 xoay vòng bên trái, Ảnh 2 xoay vòng bên phải
+    gsap.fromTo('#orbit-img-1', 
+        { x: -300, scale: 0, opacity: 0 }, 
+        { x: -150, scale: 1, opacity: 1, duration: 2, yoyo: true, repeat: 3 }
+    );
+    gsap.fromTo('#orbit-img-2', 
+        { x: 300, scale: 0, opacity: 0 }, 
+        { x: 150, scale: 1, opacity: 1, duration: 2, delay: 2, yoyo: true, repeat: 2 }
+    );
+}
+
+// Hiệu ứng nổ hạt
+function explodeParticles() {
+    const pos = geometry.attributes.position.array;
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+        gsap.to(pos, {
+            duration: 2,
+            [i*3]: pos[i*3] * (Math.random() * 5 + 2),
+            [i*3+1]: pos[i*3+1] * (Math.random() * 5 + 2),
+            [i*3+2]: pos[i*3+2] * (Math.random() * 5 + 2),
+            ease: "expo.out",
+            onUpdate: () => geometry.attributes.position.needsUpdate = true
+        });
+    }
+    gsap.to(particles.material, { opacity: 0.1, duration: 3 }); // Mờ dần làm nền
+}
+
+function animate() {
+    requestAnimationFrame(animate);
+    if (state === "MATRIX") {
+        const pos = geometry.attributes.position.array;
+        for (let i = 0; i < PARTICLE_COUNT; i++) { pos[i*3+1] -= 4; if (pos[i*3+1] < -300) pos[i*3+1] = 300; }
+        geometry.attributes.position.needsUpdate = true;
+    } else if (state === "STAR") {
+        particles.rotation.y += 0.02; // Ngôi sao quay liên tục
+    } else if (state === "TEXTS") {
+        particles.rotation.y = 0; // Đứng yên để đọc chữ
+    }
+    renderer.render(scene, camera);
+}
+
+const mBtn = document.getElementById('music-btn');
+const audio = document.getElementById('bg-music');
+mBtn.onclick = () => { if (audio.paused) { audio.play(); mBtn.innerText = "Tắt Nhạc 🔇"; } else { audio.pause(); mBtn.innerText = "Phát Nhạc 🎵"; } };
+
+window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+
+init();
+</script>
+</body>
+</html>
